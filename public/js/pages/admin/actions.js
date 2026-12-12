@@ -4,6 +4,19 @@
 import { toast } from '../../components.js';
 import { render } from '../../router.js';
 
+// POST ke /api/vip-proxy dengan token sesi (untuk aksi khusus admin)
+async function vipPost(body) {
+  const { sb } = await import('../../supabase-client.js');
+  const { data } = await sb().auth.getSession();
+  const token = data?.session?.access_token;
+  const res = await fetch('/api/vip-proxy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify(body),
+  });
+  return res.json();
+}
+
 export async function adminAction(action, el) {
   const sub = action.replace('adm-', '');
   switch (sub) {
@@ -25,6 +38,28 @@ export async function adminAction(action, el) {
       return;
     }
     // ---- Layanan ----
+    case 'prov-test': {
+      toast('Menguji koneksi ke VIP Reseller…', 'info');
+      try {
+        const j = await vipPost({ action: 'provider-check' });
+        if (j?.result) toast('TERHUBUNG ✓ ' + (j.data?.username || '') + ' • level ' + (j.data?.level || '-') + ' • saldo Rp ' + Number(j.data?.balance || 0).toLocaleString('id-ID'), 'success');
+        else toast(j?.message || 'Gagal terhubung — periksa VIP_API_ID / VIP_API_KEY di Vercel', 'error');
+      } catch (e) { toast('Provider error: ' + (e?.message || e), 'error'); }
+      return;
+    }
+    case 'prov-sync': {
+      if (!confirm('Sinkron katalog dari VIP Reseller?\n\nKatalog layanan saat ini akan DIGANTI seluruhnya dengan daftar layanan + harga modal dari provider.')) return;
+      toast('Menarik katalog dari provider (prepaid + game + SMM)…', 'info');
+      try {
+        const j = await vipPost({ action: 'sync-services' });
+        if (j?.result) {
+          const d = j.data || {};
+          toast('Sinkron sukses: ' + (d.total || 0) + ' layanan — prepaid ' + (d.prepaid || 0) + ', game ' + (d.game || 0) + ', SMM ' + (d.social || 0), 'success');
+          render();
+        } else toast(j?.message || 'Sinkron gagal', 'error');
+      } catch (e) { toast('Provider error: ' + (e?.message || e), 'error'); }
+      return;
+    }
     case 'svc-save': {
       const { saveService } = await import('./admin-services.js');
       const row = el.closest('tr');
