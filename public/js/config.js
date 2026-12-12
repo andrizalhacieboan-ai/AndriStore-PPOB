@@ -7,8 +7,8 @@
 // ============================================================
 
 window.VIP_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://nhqlzikpyamabwzabidl.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_1nUU938oQxtn0TnM0yMj3A_dHhX6oyt',
   // Email yang otomatis mendapat role admin (harus sama dengan trigger di schema.sql)
   ADMIN_EMAIL: 'andrizalhacieboan@gmail.com',
 };
