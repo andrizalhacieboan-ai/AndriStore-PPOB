@@ -151,3 +151,18 @@ function rpcErrorText(error) {
   if (/Nominal minimum/.test(m) || /Maksimum/.test(m) || /Metode deposit/.test(m)) return m;
   return m.replace(/^POPSTGRES\s*/i, '');
 }
+
+
+// ---------- Auto-fulfillment: teruskan order ke provider via serverless ----------
+export async function forwardToProvider(trxid) {
+  try {
+    const sess = await sb().auth.getSession();
+    const token = sess?.data?.session?.access_token;
+    if (!token) return;
+    await fetch('/api/vip-proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ action: 'order', trxid }),
+    });
+  } catch (e) { /* tanpa env provider: transaksi tetap waiting untuk admin */ }
+}
