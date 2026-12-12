@@ -1,59 +1,78 @@
 // ============================================================
-// PAGE: CHECK REGION MLBB — utilitas publik
+// PAGE: LOGIN — split screen + live ticker dari transaksi nyata
 // ============================================================
-import { esc, icon, fmtDateID } from '../utils.js';
-import { mlbbLookup } from '../utils.js';
-import { sb, q } from '../supabase-client.js';
-import { pageHead, publicPageHead } from '../router.js';
+import { esc, icon } from '../utils.js';
+import { signIn } from '../store.js';
+import { toast, refreshIcons } from '../components.js';
+import { navigate } from '../router.js';
 
-const recent = [];
-
-export async function PageCheckMLBB() {
-  return {
-    chrome: 'public',
-    html:
-      publicPageHead('Check Region MLBB', 'Utilitas publik — cek nickname & region server Mobile Legends tanpa login.') +
-      '<div class="card card-pad"><form data-form="mlbb-check">' +
-        '<div class="field"><label class="label">User ID</label><input class="input mono" id="mlbb-uid" inputmode="numeric" placeholder="Contoh: 136216325"></div>' +
-        '<div class="field"><label class="label">Zone ID</label><input class="input mono" id="mlbb-zone" inputmode="numeric" placeholder="Contoh: 2685"></div>' +
-        '<button class="btn wide" type="submit">' + icon('search', 'i16') + ' Cek Nickname</button>' +
-      '</form><div id="mlbb-result" style="margin-top:14px"></div></div>' +
-      (recent.length ? '<div class="section-gap"></div><h3 style="margin-bottom:8px">Pengecekan Terakhir (sesi ini)</h3><div class="card row-gap">' +
-        recent.map((r) => '<div class="row-item"><span class="squircle sm">' + icon('gamepad-2', 'i16') + '</span><div style="flex:1"><div class="bold small">' + esc(r.uid) + ' (' + esc(r.zone) + ')</div><div class="tiny muted mono">' + esc(r.time) + '</div></div><div class="bold small">' + esc(r.name) + '</div></div>').join('') + '</div>' : '') +
-      '<div class="section-gap"></div>' +
-      '<div class="banner-info">' + icon('info', 'i16') + '<span>Pada produksi, form ini memanggil <span class="mono">POST /game-feature (type=get-nickname)</span> melalui <span class="mono">/api/vip-proxy</span>. Tanpa kredensial provider, hasil bersifat simulasi deterministik.</span></div>',
-  };
-}
-
-export async function mlbbCheckSubmit() {
-  const uid = (document.getElementById('mlbb-uid') || {}).value || '';
-  const zone = (document.getElementById('mlbb-zone') || {}).value || '';
-  const box = document.getElementById('mlbb-result');
-  if (!box) return;
-  if (uid.length < 5 || !zone) { window.__vipToast('Isi User ID dan Zone ID', 'error'); return; }
-  box.innerHTML = '<div class="banner-warn">' + icon('loader', 'i16') + '<span>Menghubungi server Moonton …</span></div>';
-  // Coba proxy provider nyata bila dikonfigurasi; fallback ke simulasi deterministik
+export async function PageLogin() {
+  let tickerItems = '<div class="small muted" style="padding:10px 0">Belum ada transaksi terbaru.</div>';
   try {
-    const res = await fetch('/api/vip-proxy', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'nickname', code: 'mobile-legends', target: uid, additional_target: zone }),
-    });
-    if (res.ok) {
-      const j = await res.json();
-      if (j && j.result && j.data) {
-        const name = typeof j.data === 'string' ? j.data : (j.data.nickname || '—');
-        showMlbbResult(box, uid, zone, name, j.country || { code: 'ID', name: 'Indonesia' });
-        return;
-      }
+    const { sb, q } = await import('../supabase-client.js');
+    const trx = await q(sb().from('transactions').select('trxid,service_name').eq('status', 'success').order('created_at', { ascending: false }).limit(6));
+    if (trx.length) {
+      tickerItems = trx.map((t) =>
+        '<div style="display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(244,242,236,.14)"><span class="mono small" style="color:rgba(244,242,236,.75)">' + esc(t.trxid) + '</span><span class="small bold" style="color:var(--accent-lime)">' + esc(t.service_name) + '</span></div>').join('');
     }
-  } catch (e) { /* proxy belum di-deploy / belum dikonfigurasi */ }
-  await new Promise((r) => setTimeout(r, 700));
-  const r = mlbbLookup(uid, zone);
-  showMlbbResult(box, uid, zone, r.name, r.country);
-}
+  } catch (e) { tickerItems = '<div class="small" style="color:rgba(244,242,236,.6);padding:10px 0">' + esc(e.message) + '</div>'; }
 
-function showMlbbResult(box, uid, zone, name, country) {
-  box.innerHTML = '<div class="banner-info">' + icon('check-circle-2', 'i16') + '<span>Nickname: <strong>' + esc(name) + '</strong> • Region: <span class="mono">' + esc(country.code) + '</span> (' + esc(country.name) + ') • ID ' + esc(uid) + '(' + esc(zone) + ')</span></div>';
-  recent.unshift({ uid, zone, name, time: fmtDateID(new Date().toISOString(), true) });
-  if (recent.length > 4) recent.pop();
+  const html =
+    '<div class="login-wrap"><div class="login-left">' +
+      '<div style="max-width:440px;margin:0 auto;padding:32px 20px">' +
+        '<a href="#/" class="wordmark" style="display:inline-flex;margin-bottom:22px;font-size:20px">ANDRI STORE</a>' +
+        '<div class="card card-pad" style="padding:22px">' +
+          '<div class="mono" style="display:inline-flex;align-items:center;gap:7px;background:var(--status-success-bg);color:var(--status-success-fg);padding:5px 12px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.08em">SYSTEM OPERATIONAL • 99.9% UPTIME</div>' +
+          '<h1 style="font-size:24px;margin:14px 0 4px">Masuk ke Dashboard</h1>' +
+          '<p class="muted small" style="margin-bottom:18px">Kelola pulsa, game, dan SMM dari satu panel.</p>' +
+          '<form data-form="login" novalidate>' +
+            '<div class="field"><label class="label" for="lg-user">Email</label><input class="input" id="lg-user" name="user" type="email" placeholder="nama@gmail.com" autocomplete="username"></div>' +
+            '<div class="field"><label class="label" for="lg-pass">Password</label><div class="input-wrap"><input class="input" id="lg-pass" name="pass" type="password" placeholder="••••••••" autocomplete="current-password"><button type="button" class="suffix icon-btn" style="width:34px;height:34px;border:none;box-shadow:none" data-action="toggle-pass" data-target="lg-pass">' + icon('eye', 'i16') + '</button></div></div>' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 16px"><label class="checkbox-row" style="color:var(--text-primary)"><input type="checkbox" checked><span>Ingat sesi saya</span></label><a href="#/bantuan" class="small bold" style="color:var(--accent-primary)">Lupa password?</a></div>' +
+            '<button class="btn wide" type="submit" id="login-btn">Masuk ke Dashboard ' + icon('arrow-right', 'i16') + '</button>' +
+            '<div id="login-err" class="small" style="color:var(--status-error-fg);margin-top:10px"></div>' +
+          '</form>' +
+          '<div style="margin-top:16px;padding:12px;border:1px dashed var(--border-muted);border-radius:10px">' +
+            '<div class="tiny upper bold muted" style="margin-bottom:8px">Quick Public Access</div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px">' +
+              '<a class="chip" href="#/daftar-harga" style="font-size:11px">Daftar Harga</a>' +
+              '<a class="chip" href="#/check-mlbb" style="font-size:11px">Check Region MLBB</a>' +
+              '<a class="chip" href="#/syarat-ketentuan" style="font-size:11px">Syarat & Ketentuan</a>' +
+              '<a class="chip" href="#/kebijakan-privasi" style="font-size:11px">Kebijakan Privasi</a>' +
+            '</div></div>' +
+          '<p class="small center" style="margin-top:16px">Belum punya akun? <a href="#/register" class="bold" style="color:var(--accent-primary)">Daftar sekarang</a></p>' +
+        '</div>' +
+        '<p class="tiny muted center mono" style="margin-top:18px">Autentikasi terenkripsi via Supabase Auth</p>' +
+      '</div></div>' +
+      '<div class="login-panel">' +
+        '<div class="upper tiny" style="color:var(--accent-lime);letter-spacing:.18em;font-weight:800;margin-bottom:10px">Live Transaction Ticker</div>' +
+        '<h2 style="color:var(--bg-canvas);font-size:clamp(20px,3vw,26px);margin-bottom:18px">Mesin distribusi produk digital yang <span style="color:var(--accent-lime)">tidak pernah tidur.</span></h2>' +
+        '<div class="ticker-wrap" style="max-height:220px;overflow:hidden"><div class="ticker">' + tickerItems + tickerItems + '</div></div>' +
+        '<div style="margin-top:22px;display:grid;gap:10px">' +
+          ['Harga modal Basic, Premium & Special transparan', 'Refund otomatis untuk transaksi gagal', 'API H2H + webhook callback siap pakai', 'Support CS manusia 08.00–22.00 WIB']
+            .map((t) => '<div style="display:flex;gap:9px;align-items:center;color:rgba(244,242,236,.85)" class="small">' + icon('check', 'i14') + '<span>' + t + '</span></div>').join('') +
+        '</div></div></div>';
+
+  return {
+    chrome: 'bare',
+    html,
+    mount: () => {
+      const form = document.querySelector('form[data-form="login"]');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('login-btn');
+        const err = document.getElementById('login-err');
+        err.textContent = '';
+        btn.disabled = true;
+        try {
+          await signIn(form.querySelector('[name=user]').value.trim(), form.querySelector('[name=pass]').value);
+          toast('Selamat datang kembali!', 'success');
+          navigate('/');
+        } catch (ex) {
+          err.textContent = ex.message;
+          btn.disabled = false;
+        }
+      });
+    },
+  };
 }
