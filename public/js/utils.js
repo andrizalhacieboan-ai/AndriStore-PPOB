@@ -174,8 +174,8 @@ export function receiptBarcode(trxid) {
 export function receiptHTML(t, shopName, sell) {
   const catLabel = t.category === 'game' ? 'GAME' : t.category === 'social-media' ? 'SOSIAL MEDIA' : 'PREPAID / PPOB';
   return `<div style="text-align:center;font-family:JetBrains Mono,monospace;font-variant-numeric:tabular-nums">
-    <div class="bold" style="font-size:15px;letter-spacing:.1em">VIPAYMENT</div>
-    <div class="small">${esc(shopName || 'VIPAYMENT')}</div>
+    <div class="bold" style="font-size:15px;letter-spacing:.1em">ANDRI STORE</div>
+    <div class="small">${esc(shopName || 'ANDRI STORE')}</div>
     <div class="tiny muted">${catLabel} • STRUK DIGITAL</div>
     <div class="sep"></div>
     <div class="kv"><span class="k">No. Ref</span><span>${esc(t.trxid)}</span></div>
@@ -190,7 +190,7 @@ export function receiptHTML(t, shopName, sell) {
       ? `<div class="kv"><span class="k">Status</span><span>SUKSES</span></div><div class="kv"><span class="k">SN / Ket.</span><span style="text-align:right">${esc(t.note)}</span></div>`
       : `<div class="kv"><span class="k">Status</span><span>${(TRX_STATUS_LABEL[t.status] || t.status).toUpperCase()}</span></div><div class="kv"><span class="k">Ket.</span><span style="text-align:right">${esc(t.note)}</span></div>`}
     <div class="sep"></div>
-    <div class="tiny muted center">Terima kasih telah bertransaksi.<br>Struk sah tanpa tanda tangan.<br>vipayment.id</div>
+    <div class="tiny muted center">Terima kasih telah bertransaksi.<br>Struk sah tanpa tanda tangan.<br>andristore.id</div>
     <div style="margin-top:10px">${receiptBarcode(t.trxid)}</div>
   </div>`;
 }
