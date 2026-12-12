@@ -1,5 +1,5 @@
 // ============================================================
-// PAGE: PAPAN PERINGKAT — agregat transaksi sukses (view SQL)
+// PAGE: PAPAN PERINGKAT — agregat transaksi sukses (RPC get_leaderboard_*)
 // ============================================================
 import { esc, icon } from '../utils.js';
 import { sb, q } from '../supabase-client.js';
@@ -8,8 +8,9 @@ import { pageHead } from '../router.js';
 export const lbState = { tab: 'daily' };
 
 export async function PageLeaderboard() {
-  const view = lbState.tab === 'daily' ? 'v_leaderboard_daily' : 'v_leaderboard_monthly';
-  const data = await q(sb().from(view).select('*').order('omzet', { ascending: false }).limit(10));
+  // RPC security-definer (get_leaderboard_daily/monthly) — SQL sudah ORDER BY omzet DESC
+  const fn = lbState.tab === 'daily' ? 'get_leaderboard_daily' : 'get_leaderboard_monthly';
+  const data = (await q(sb().rpc(fn))).slice(0, 10);
   if (!data.length) {
     return { chrome: 'app', html:
       pageHead('Papan Peringkat', 'Top transaksi reseller — dihitung dari transaksi sukses nyata.') +
