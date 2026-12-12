@@ -1,0 +1,23 @@
+{
+  "name": "vipayment-real",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VIPAYMENT — Platform PPOB/Top-Up Game/SMM reseller (Supabase + Vercel, panel admin lengkap)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "webhook": "tsx src/webhook.ts",
+    "example": "tsx src/example.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.47.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
