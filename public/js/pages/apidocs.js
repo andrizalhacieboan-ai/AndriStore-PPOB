@@ -46,7 +46,7 @@ export async function PageApiDocs() {
     html:
       pageHead('Dokumentasi API H2H', 'Integrasi server-to-server dengan struktur endpoint VIP Reseller.') +
       '<div class="card card-pad">' +
-        '<div style="display:flex;justify-content:space-between;padding:3px 0"><span class="muted small">Base URL</span><span class="mono small bold">https://andristore-ppob.vercel.app/api</span></div>' +
+        '<div style="display:flex;justify-content:space-between;padding:3px 0"><span class="muted small">Base URL</span><span class="mono small bold">https://andristore-ppob.vercel.app/</span></div>' +
         '<div style="display:flex;justify-content:space-between;padding:3px 0"><span class="muted small">Method</span><span class="mono small bold">POST</span></div>' +
         '<div style="display:flex;justify-content:space-between;padding:3px 0"><span class="muted small">Content-Type</span><span class="mono small bold">application/x-www-form-urlencoded</span></div>' +
         '<div class="divider" style="margin:10px 0"></div>' +
