@@ -56,7 +56,7 @@ export function topbarHTML() {
   const initials = (session.profile?.full_name || session.user?.email || '?').split(/[\s@.]/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   return '<header class="topbar">' +
     '<button class="icon-btn" data-action="drawer-open" aria-label="Menu">' + icon('menu', 'i20') + '</button>' +
-    '<a href="#/" class="wordmark" style="margin-right:auto">VIPAYMENT</a>' +
+    '<a href="#/" class="wordmark" style="margin-right:auto">ANDRI STORE</a>' +
     '<button class="icon-btn" data-action="open-search" aria-label="Cari">' + icon('search', 'i18') + '</button>' +
     '<button class="icon-btn" data-action="toggle-bell" aria-label="Notifikasi">' + icon('bell', 'i18') + '</button>' +
     '<a href="#/profile" class="avatar" aria-label="Profil">' + esc(initials) + '<span class="status"></span></a>' +
@@ -109,7 +109,7 @@ export function drawerHTML(activePath) {
   const initials = (session.profile?.full_name || session.user?.email || '?').split(/[\s@.]/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
   return '<aside class="drawer" id="drawer">' +
     '<div class="drawer-head">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between"><a href="#/" class="wordmark">VIPAYMENT</a><button class="icon-btn" data-action="drawer-close" aria-label="Tutup">' + icon('x', 'i18') + '</button></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between"><a href="#/" class="wordmark">ANDRI STORE</a><button class="icon-btn" data-action="drawer-close" aria-label="Tutup">' + icon('x', 'i18') + '</button></div>' +
       '<div class="drawer-profile">' +
         '<div class="avatar" style="pointer-events:none">' + esc(initials) + '</div>' +
         '<div style="flex:1;min-width:0"><div class="bold small">' + esc(session.profile?.full_name || session.user?.email || '') + '</div><div class="tiny muted mono">@' + esc(session.profile?.username || '-') + '</div></div>' +
@@ -152,12 +152,12 @@ export function supportWidgetHTML() {
 
 export function publicFooterHTML() {
   return '<footer class="footer">' +
-    '<div class="wordmark" style="margin-bottom:8px">VIPAYMENT</div>' +
+    '<div class="wordmark" style="margin-bottom:8px">ANDRI STORE</div>' +
     '<div class="small muted" style="margin-bottom:10px">Platform reseller PPOB, top-up game, voucher digital & SMM dengan harga modal terbaik.</div>' +
     '<div class="small" style="display:flex;flex-wrap:wrap;gap:6px 14px">' +
       '<a href="#/syarat-ketentuan">Syarat & Ketentuan</a><a href="#/kebijakan-privasi">Kebijakan Privasi</a><a href="#/bantuan">Panduan & FAQ</a><a href="#/daftar-harga">Daftar Harga</a><a href="#/check-mlbb">Check Region MLBB</a>' +
     '</div>' +
-    '<div class="tiny muted mono" style="margin-top:12px">' + esc(session.settings.site_footer || '© 2024–2026 VIPAYMENT') + '</div>' +
+    '<div class="tiny muted mono" style="margin-top:12px">' + esc(session.settings.site_footer || '© 2024–2026 ANDRI STORE') + '</div>' +
   '</footer>';
 }
 
