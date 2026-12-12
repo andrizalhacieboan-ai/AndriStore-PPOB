@@ -481,27 +481,46 @@ grant execute on function public.admin_reject_deposit(text,text) to authenticate
 grant execute on function public.admin_adjust_balance(uuid,bigint,text) to authenticated;
 grant execute on function public.admin_set_trx_status(text,text,text) to authenticated;
 
--- ========== 4. VIEWS ==========
+-- ========== 4. VIEWS & FUNGSI AGREGAT ==========
+-- Catatan keamanan (Supabase Security Advisor):
+-- • View tanpa security_invoker berjalan dengan hak pemilik (setara SECURITY DEFINER)
+--   dan melewati RLS tabel di baliknya. View agregat lintas-pengguna (leaderboard)
+--   dipindah ke FUNGSI security definer agar tidak memicu peringatan view.
+-- • v_admin_stats memakai security_invoker = true: baris mengikuti RLS pemanggil —
+--   admin melihat statistik global, pengguna biasa mendapat 0 baris (is_admin() false).
 
--- Papan peringkat (security definer → melewati RLS, hanya data agregat)
-create or replace view public.v_leaderboard_daily with (security_barrier = false) as
+-- Papan peringkat: fungsi security definer (melewati RLS, hanya data agregat publik)
+create or replace function public.get_leaderboard_daily()
+returns table (user_id uuid, name text, trx bigint, omzet bigint)
+language sql security definer set search_path = public as
+$$
 select p.id as user_id, p.username as name,
        count(*)::bigint as trx,
        coalesce(sum(t.price), 0)::bigint as omzet
 from public.transactions t join public.profiles p on p.id = t.user_id
 where t.status = 'success' and t.created_at >= date_trunc('day', now())
 group by p.id, p.username order by omzet desc;
+$$;
 
-create or replace view public.v_leaderboard_monthly as
+create or replace function public.get_leaderboard_monthly()
+returns table (user_id uuid, name text, trx bigint, omzet bigint)
+language sql security definer set search_path = public as
+$$
 select p.id as user_id, p.username as name,
        count(*)::bigint as trx,
        coalesce(sum(t.price), 0)::bigint as omzet
 from public.transactions t join public.profiles p on p.id = t.user_id
 where t.status = 'success' and t.created_at >= date_trunc('month', now())
 group by p.id, p.username order by omzet desc;
+$$;
 
--- Statistik admin (hanya terlihat oleh admin)
-create or replace view public.v_admin_stats as
+revoke all on function public.get_leaderboard_daily() from public, anon;
+revoke all on function public.get_leaderboard_monthly() from public, anon;
+grant execute on function public.get_leaderboard_daily() to authenticated;
+grant execute on function public.get_leaderboard_monthly() to authenticated;
+
+-- Statistik admin: hanya mengembalikan baris untuk admin (security_invoker → RLS pemanggil)
+create or replace view public.v_admin_stats with (security_invoker = true) as
 select s.total_users, s.total_trx, s.trx_waiting, s.trx_success, s.trx_error,
        s.omzet_total, s.deposits_waiting, s.deposit_total
 from (
@@ -517,7 +536,6 @@ from (
 ) s
 where public.is_admin();
 
-grant select on public.v_leaderboard_daily, public.v_leaderboard_monthly to authenticated;
 grant select on public.v_admin_stats to authenticated;
 
 -- ========== 5. SEED DATA ==========
@@ -568,97 +586,10 @@ insert into public.monitoring (name, status, uptime, avg_seconds) values
   ('Payment Gateway (QRIS/VA)', 'operational', 100.0, 0.9)
 on conflict do nothing;
 
--- Katalog layanan (harga modal per level)
-insert into public.services (category, code, name, note, brand, type, needs_zone, price_basic, price_premium, price_special, min_qty, max_qty, status, sort_order) values
-  ('pulsa-reguler','TSC5','Telkomsel 5.000','Aktif 5 hari','Telkomsel','phone',false,6250,6100,6000,0,0,'available',1),
-  ('pulsa-reguler','TSC10','Telkomsel 10.000','Aktif 10 hari','Telkomsel','phone',false,11200,11000,10900,0,0,'available',2),
-  ('pulsa-reguler','TSC25','Telkomsel 25.000','Aktif 15 hari','Telkomsel','phone',false,25750,25500,25400,0,0,'available',3),
-  ('pulsa-reguler','TSC50','Telkomsel 50.000','Aktif 30 hari','Telkomsel','phone',false,50800,50500,50250,0,0,'available',4),
-  ('pulsa-reguler','TSC100','Telkomsel 100.000','Aktif 30 hari','Telkomsel','phone',false,100700,100400,100200,0,0,'available',5),
-  ('pulsa-reguler','XL5','XL Axiata 5.000','Aktif 5 hari','XL Axiata / Axis','phone',false,6300,6150,6050,0,0,'available',6),
-  ('pulsa-reguler','XL10','XL Axiata 10.000','Aktif 10 hari','XL Axiata / Axis','phone',false,11250,11050,10950,0,0,'available',7),
-  ('pulsa-reguler','XL25','XL Axiata 25.000','Aktif 15 hari','XL Axiata / Axis','phone',false,25800,25600,25500,0,0,'available',8),
-  ('pulsa-reguler','IM3KU5','Indosat IM3 5.000','Aktif 5 hari','Indosat Ooredoo Hutchison','phone',false,6350,6200,6100,0,0,'available',9),
-  ('pulsa-reguler','IM3KU25','Indosat IM3 25.000','Aktif 15 hari','Indosat Ooredoo Hutchison','phone',false,25850,25650,25550,0,0,'available',10),
-  ('pulsa-reguler','TRI5','Tri 5.000','Aktif 5 hari','3 (Tri)','phone',false,6400,6250,6150,0,0,'available',11),
-  ('pulsa-reguler','SMF5','Smartfren 5.000','Aktif 5 hari','Smartfren','phone',false,6500,6350,6250,0,0,'empty',12),
-  ('pulsa-transfer','TSTF25','Transfer Pulsa Telkomsel 25.000','Dari nomor asal ke nomor tujuan','Telkomsel','phone',false,26800,26500,26300,0,0,'available',1),
-  ('pulsa-transfer','TSTF50','Transfer Pulsa Telkomsel 50.000','Dari nomor asal ke nomor tujuan','Telkomsel','phone',false,51800,51500,51300,0,0,'available',2),
-  ('pulsa-transfer','XLT10','Transfer Pulsa XL 10.000','Proses instan','XL Axiata / Axis','phone',false,12200,12000,11900,0,0,'available',3),
-  ('pulsa-transfer','IM3T25','Transfer Pulsa Indosat 25.000','Proses instan','Indosat Ooredoo Hutchison','phone',false,26900,26600,26400,0,0,'empty',4),
-  ('pulsa-internasional','SGT10','Singtel Prepaid SGD 10','Nomor format 65xxxxxxxx','Singapura','phone_intl',false,121000,119500,118500,0,0,'available',1),
-  ('pulsa-internasional','MYS10','Maxis Hotlink MYR 10','Nomor format 60xxxxxxxx','Malaysia','phone_intl',false,34200,33800,33500,0,0,'available',2),
-  ('pulsa-internasional','SAU10','STC Pay SAWA SAR 10','Nomor format 966xxxxxxxx','Arab Saudi','phone_intl',false,41500,41000,40800,0,0,'available',3),
-  ('paket-internet','TSDATA-OMG10','Telkomsel OMG 10 GB / 30 Hari','Kuota nasional','Telkomsel','phone',false,61500,60500,60000,0,0,'available',1),
-  ('paket-internet','TSDATA-INT3','Telkomsel Internet 3 GB / 7 Hari','Kuota utama','Telkomsel','phone',false,21500,21000,20800,0,0,'available',2),
-  ('paket-internet','XLDATA-5GB','XL Xtra Kuota 5 GB / 30 Hari','Kuota utama + malam','XL Axiata / Axis','phone',false,32500,31800,31500,0,0,'available',3),
-  ('paket-internet','XLDATA-15GB','XL Xtra Kuota 15 GB / 30 Hari','Kuota utama','XL Axiata / Axis','phone',false,71500,70500,70000,0,0,'available',4),
-  ('paket-internet','IM3DATA-8GB','Indosat Freedom Internet 8 GB / 30 Hari','Kuota nasional','Indosat Ooredoo Hutchison','phone',false,42500,41500,41000,0,0,'available',5),
-  ('paket-internet','TRIDATA-10GB','Tri AlwaysOn 10 GB / 30 Hari','Kuota 4G/LTE','3 (Tri)','phone',false,45500,44500,44000,0,0,'available',6),
-  ('paket-internet','SMFDATA-U9','Smartfren Unlim 9 GB / 30 Hari','Unlimited + 9 GB','Smartfren','phone',false,39500,38500,38000,0,0,'empty',7),
-  ('paket-sms-telpon','TSSMS100','Telkomsel SMS 100 SMS / 30 Hari','Ke semua operator','Telkomsel','phone',false,8500,8200,8000,0,0,'available',1),
-  ('paket-sms-telpon','TSTEL100','Telkomsel Nelpon 100 Menit','Sesama Telkomsel','Telkomsel','phone',false,25500,25000,24800,0,0,'available',2),
-  ('paket-sms-telpon','XLT100','XL Menu Telpon 100 Menit','Ke semua operator','XL Axiata / Axis','phone',false,30500,30000,29800,0,0,'available',3),
-  ('paket-sms-telpon','IM3SMS50','Indosat SMS 50 SMS / 30 Hari','Ke semua operator','Indosat Ooredoo Hutchison','phone',false,6500,6300,6200,0,0,'available',4),
-  ('token-pln','PLN20','Token PLN 20.000','R1 900 VA ke bawah','PLN','pln',false,20250,20150,20100,0,0,'available',1),
-  ('token-pln','PLN50','Token PLN 50.000','R1 1.300 VA','PLN','pln',false,50250,50150,50100,0,0,'available',2),
-  ('token-pln','PLN100','Token PLN 100.000','R1 1.300-2.200 VA','PLN','pln',false,100250,100150,100100,0,0,'available',3),
-  ('token-pln','PLN200','Token PLN 200.000','R1 2.200-3.500 VA','PLN','pln',false,200250,200150,200100,0,0,'available',4),
-  ('token-pln','PLN500','Token PLN 500.000','R1M 3.500 VA ke atas','PLN','pln',false,500300,500200,500150,0,0,'available',5),
-  ('token-pln','PLN1000','Token PLN 1.000.000','R1M / B1 pemakaian besar','PLN','pln',false,1000300,1000200,1000150,0,0,'available',6),
-  ('e-money','DANA25','DANA 25.000','Masuk instan ke nomor DANA','DANA','phone',false,25400,25250,25200,0,0,'available',1),
-  ('e-money','DANA50','DANA 50.000','Masuk instan ke nomor DANA','DANA','phone',false,50400,50250,50200,0,0,'available',2),
-  ('e-money','GOPAY25','GoPay 25.000','Masuk instan','GoPay','phone',false,25500,25300,25250,0,0,'available',3),
-  ('e-money','OVO25','OVO 25.000','Masuk instan','OVO','phone',false,25600,25400,25350,0,0,'available',4),
-  ('e-money','SHOPEEPAY50','ShopeePay 50.000','Masuk instan','ShopeePay','phone',false,50400,50250,50200,0,0,'available',5),
-  ('e-money','LINKAJA50','LinkAja 50.000','Masuk instan','LinkAja','phone',false,50450,50300,50250,0,0,'available',6),
-  ('e-money','FLIP100','Flip Top-Up 100.000','Masuk instan','Flip','phone',false,100400,100250,100200,0,0,'empty',7),
-  ('streaming-tv','NF1B1P','Netflix 1 Bulan 1 Perangkat','Garansi penuh masa aktif','Netflix','voucher',false,28000,27000,26500,0,0,'available',1),
-  ('streaming-tv','NF1B2P','Netflix 1 Bulan 2 Perangkat','Garansi penuh masa aktif','Netflix','voucher',false,43000,42000,41500,0,0,'available',2),
-  ('streaming-tv','DHS1B','Disney+ Hotstar 1 Bulan','Aktif via akun baru','Disney+','voucher',false,33500,32500,32000,0,0,'available',3),
-  ('streaming-tv','VIDIO-P','Vidio Platinum 1 Bulan','Kode voucher dikirim via SN','Vidio','voucher',false,45000,44000,43500,0,0,'available',4),
-  ('streaming-tv','VIU1B','Viu Premium 1 Bulan','Kode voucher dikirim via SN','Viu','voucher',false,23500,23000,22800,0,0,'available',5),
-  ('streaming-tv','WETV1B','WeTV VIP 1 Bulan','Kode voucher dikirim via SN','WeTV','voucher',false,29500,29000,28800,0,0,'empty',6),
-  ('game','ML14-S14','14 Diamonds (S14)','Langsung masuk ke akun','Mobile Legends','game',true,3750,3650,3600,0,0,'available',1),
-  ('game','ML86-S14','86 Diamonds (S14)','Bonus 8, langsung masuk','Mobile Legends','game',true,20700,20350,20150,0,0,'available',2),
-  ('game','ML172-S14','172 Diamonds (S14)','Bonus 16, langsung masuk','Mobile Legends','game',true,40900,40300,40050,0,0,'available',3),
-  ('game','ML257-S14','257 Diamonds (S14)','Bonus 25, langsung masuk','Mobile Legends','game',true,60900,60100,59800,0,0,'available',4),
-  ('game','MLWDP','Weekly Diamond Pass','15 diamonds/hari selama 7 hari','Mobile Legends','game',true,28500,28000,27800,0,0,'available',5),
-  ('game','MLTWILIGHT','Twilight Pass','Masuk langsung via ID','Mobile Legends','game',true,148000,146000,145000,0,0,'available',6),
-  ('game','FF35','35 Diamonds','Langsung masuk ke akun','Free Fire','game',false,5750,5600,5500,0,0,'available',7),
-  ('game','FF140','140 Diamonds','Bonus 10%, langsung masuk','Free Fire','game',false,20900,20500,20300,0,0,'available',8),
-  ('game','FF355','355 Diamonds','Bonus 20%, langsung masuk','Free Fire','game',false,51500,50800,50500,0,0,'available',9),
-  ('game','FFMGB','Membership Mingguan','Paket mingguan + reward harian','Free Fire','game',false,29000,28500,28200,0,0,'available',10),
-  ('game','PUBG60','60 UC','Masuk via Player ID','PUBG Mobile','game',false,14800,14500,14400,0,0,'available',11),
-  ('game','PUBG325','325 UC','Masuk via Player ID','PUBG Mobile','game',false,72500,71500,71000,0,0,'available',12),
-  ('game','GI60','60 Genesis Crystals','Masuk via UID + Server','Genshin Impact','game',false,15500,15200,15000,0,0,'available',13),
-  ('game','GI330','330 Genesis Crystals','Masuk via UID + Server','Genshin Impact','game',false,78500,77500,77000,0,0,'available',14),
-  ('game','VAL420','420 Valorant Points','Masuk via Riot ID','Valorant','game',false,48500,47500,47000,0,0,'available',15),
-  ('joki','JOKI-ML-GM','Joki Rank Epic ke Grandmaster','Estimasi 1-2 hari, progress harian','Joki Mobile Legends','joki',false,125000,118000,112000,0,0,'available',1),
-  ('joki','JOKI-ML-EM','Joki Rank Epic ke Mythic','Estimasi 3-5 hari, winrate 80%+','Joki Mobile Legends','joki',false,255000,242000,235000,0,0,'available',2),
-  ('joki','JOKI-ML-C50','Joki 50 Match Classic','Bebas hero request','Joki Mobile Legends','joki',false,95000,90000,88000,0,0,'available',3),
-  ('joki','JOKI-GI-D30','Joki Daily Commission 30 Hari','Termasuk resin harian','Joki Genshin Impact','joki',false,165000,158000,155000,0,0,'available',4),
-  ('joki','JOKI-PUBG-EP','Joki Push Rank ke Crown','Termasuk laporan statistik','Joki PUBG Mobile','joki',false,185000,175000,172000,0,0,'available',5),
-  ('voucher','VGP10','Google Play IDR 10.000','Kode tampil di SN','Google Play','voucher',false,10600,10500,10450,0,0,'available',1),
-  ('voucher','VGP25','Google Play IDR 25.000','Kode tampil di SN','Google Play','voucher',false,25900,25800,25750,0,0,'available',2),
-  ('voucher','VGP50','Google Play IDR 50.000','Kode tampil di SN','Google Play','voucher',false,50900,50800,50750,0,0,'available',3),
-  ('voucher','VGS33','Garena Shell 33','Kode tampil di SN','Garena','voucher',false,10800,10650,10600,0,0,'available',4),
-  ('voucher','VST12','Steam Wallet IDR 12.000','Kode tampil di SN','Steam','voucher',false,13500,13300,13250,0,0,'available',5),
-  ('voucher','VRZ50','Razer Gold IDR 50.000','Kode tampil di SN','Razer','voucher',false,51300,51100,51000,0,0,'empty',6),
-  ('sosial-media','IGF-ID-1K','Instagram Followers Indonesia — Real','Non-drop, garansi 30 hari • Start 0-1 jam','Instagram','smm',false,14000,12500,11500,100,50000,'available',1),
-  ('sosial-media','IGL-GLB-1K','Instagram Likes — Global','Isi cepat, tanpa garansi drop • Start 0-30 menit','Instagram','smm',false,4500,3800,3500,50,100000,'available',2),
-  ('sosial-media','IGV-STR-1K','Instagram Story Views','Isi instan • Start 0-30 menit','Instagram','smm',false,2500,2000,1800,100,100000,'available',3),
-  ('sosial-media','TTF-ID-1K','TikTok Followers Indonesia','Akun wajib publik, garansi 14 hari • Start 0-2 jam','TikTok','smm',false,18500,16500,15500,100,20000,'available',4),
-  ('sosial-media','TTV-GLB-1K','TikTok Views — Global','Isi instan • Start 0-10 menit','TikTok','smm',false,1500,1200,1000,500,1000000,'available',5),
-  ('sosial-media','TTM-GLB-1K','TikTok Likes — Global','Isi cepat • Start 0-30 menit','TikTok','smm',false,6500,5500,5000,50,50000,'available',6),
-  ('sosial-media','YTV-ND-1K','YouTube Views — Non Drop','Retensi 60-90 detik • Start 1-6 jam','YouTube','smm',false,12500,11000,10500,1000,100000,'available',7),
-  ('sosial-media','FBPL-GLB-1K','Facebook Page Likes','Akun page wajib publik • Start 1-3 jam','Facebook','smm',false,9500,8500,8000,100,50000,'available',8),
-  ('pascabayar','BPJS1','BPJS Kesehatan Kelas 1','Cek tagihan via nomor kartu','BPJS','postpaid',false,2500,2500,2500,0,0,'available',1),
-  ('pascabayar','BPJS2','BPJS Kesehatan Kelas 2','Cek tagihan via nomor kartu','BPJS','postpaid',false,2500,2500,2500,0,0,'available',2),
-  ('pascabayar','PLNPSC','Listrik PLN Pascabayar','Cek tagihan via ID pelanggan','PLN','postpaid',false,2500,2500,2500,0,0,'available',3),
-  ('pascabayar','PDAM','PDAM Kota Surabaya','Cek tagihan via nomor pelanggan','PDAM','postpaid',false,2500,2500,2500,0,0,'available',4),
-  ('pascabayar','TELKOM','Telkom Speedy / Indihome','Cek tagihan via nomor telepon','Telkom','postpaid',false,2500,2500,2500,0,0,'available',5)
-on conflict (code) do nothing;
+-- Katalog layanan TIDAK diisi statis — katalog & harga modal diambil OTOMATIS
+-- dari VIP Reseller: panel Admin → Layanan → "Sinkron dari Provider"
+-- (POST /api/vip-proxy, action=sync-services). Layanan manual tetap bisa
+-- ditambah/diedit dari panel yang sama.
 
 -- ============================================================
 -- 6. RPC CALLBACK PROVIDER (service-role only)
