@@ -3,7 +3,7 @@
 // ============================================================
 import { render, navigate, currentPath, PUBLIC_ROUTES } from './router.js';
 import { openModal, closeModal, pinModal, takePinCallback, restorePinCallback, bellPanelHTML, openDrawer, closeDrawer, fillSearch, refreshIcons, toast } from './components.js';
-import { session, isAdmin, loadServices, loadNotifications, markNotificationsRead, signOut, createOrder, createDeposit, onAuthChange, loadProfile } from './store.js';
+import { session, isAdmin, loadServices, loadNotifications, markNotificationsRead, signOut, createOrder, createDeposit, onAuthChange, loadProfile, forwardToProvider } from './store.js';
 import { esc, icon, copyText, detectBrand, mlbbLookup, rupiah, md5, totp, drawPseudoQR } from './utils.js';
 import { isConfigured, sb, q } from './supabase-client.js';
 
@@ -120,7 +120,8 @@ async function handleAction(e, el) {
       setTimeout(async () => {
         const real = await proxyNickname('pln', t);
         const h = hashOf(t);
-        box.innerHTML = '<div class="banner-info">' + icon('check-circle-2', 'i16') + '<span><strong>' + esc(real || ['BUDI SANTOSO', 'SITI AMINAH', 'AGUS WIJAYA'][h % 3]) + '</strong> • ' + ['R1 / 900 VA', 'R1 / 1.300 VA', 'R1 / 2.200 VA'][h % 3] + ' • ID ' + esc(t) + '</span></div>';
+        const plnName = real && typeof real === 'object' ? (real.name || real.customer_name) : real;
+        box.innerHTML = '<div class="banner-info">' + icon('check-circle-2', 'i16') + '<span><strong>' + esc(plnName || ['BUDI SANTOSO', 'SITI AMINAH', 'AGUS WIJAYA'][h % 3]) + '</strong> • ' + ['R1 / 900 VA', 'R1 / 1.300 VA', 'R1 / 2.200 VA'][h % 3] + ' • ID ' + esc(t) + '</span></div>';
         orderState.plnOk = true;
       }, 600);
       return;
@@ -277,6 +278,7 @@ function validateAndCheckout() {
       const rows = await q(sb().from('transactions').select('*').eq('trxid', res.trxid).limit(1));
       orderState.lastTrx = rows[0] || { trxid: res.trxid, service_name: res.service_name, data_no: target, status: 'waiting', note: 'Transaksi diterima', price: res.price };
       await import('./store.js').then((m) => m.refreshBalance());
+      forwardToProvider(res.trxid); // otomatis ke provider bila env dikonfigurasi (silent)
       toast('Order terkirim — ' + res.trxid, 'success');
       render();
     } catch (err) {
