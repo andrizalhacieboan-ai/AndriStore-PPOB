@@ -6,7 +6,7 @@ import { pageHead, publicPageHead } from '../router.js';
 
 const PACKAGES = [
   { name: 'Starter', price: 750000, desc: 'Untuk reseller yang baru memulai bisnis digital.', features: ['Landing page katalog harga', 'Halaman daftar harga real-time', 'Form order via WhatsApp', 'Domain my.id 1 tahun', 'Revisi desain 2x'] },
-  { name: 'Pro', price: 1500000, desc: 'Untuk reseller yang ingin order mandiri via website.', features: ['Semua fitur Starter', 'Sistem order & login member', 'Integrasi API H2H VIPAYMENT', 'Webhook callback status transaksi', 'Halaman riwayat & cetak struk', 'Domain .com + hosting 1 tahun'] },
+  { name: 'Pro', price: 1500000, desc: 'Untuk reseller yang ingin order mandiri via website.', features: ['Semua fitur Starter', 'Sistem order & login member', 'Integrasi API H2H ANDRI STORE', 'Webhook callback status transaksi', 'Halaman riwayat & cetak struk', 'Domain .com + hosting 1 tahun'] },
   { name: 'Enterprise', price: 3500000, desc: 'White-label penuh dengan aplikasi Android.', features: ['Semua fitur Pro', 'Branding white-label penuh (logo, nama, warna)', 'Aplikasi Android reseller sendiri', 'Panel admin deposit manual', 'Prioritas support 24/7', 'Pendampingan onboarding'] },
 ];
 const STEPS = [
