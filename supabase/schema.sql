@@ -525,6 +525,9 @@ grant select on public.v_admin_stats to authenticated;
 insert into public.settings (key, value, label) values
   ('support_wa', '0851-6761-9535 (CV ANDRI STORE DIGITAL)', 'Kontak WhatsApp CS'),
   ('support_tg', '@andristore_csbot', 'Telegram Bot'),
+  ('bank_bca', '8450 1234 5678 • CV ANDRI STORE DIGITAL', 'Rekening BCA — edit di Pengaturan'),
+  ('bank_bni', '988 0011 2233 • CV ANDRI STORE DIGITAL', 'Rekening BNI — edit di Pengaturan'),
+  ('bank_bri', '0084 0100 2233 44 • CV ANDRI STORE DIGITAL', 'Rekening BRI — edit di Pengaturan'),
   ('ewallet_target', '0819-3487-4758 (DANA / OVO / ShopeePay)', 'Tujuan E-Wallet'),
   ('qris_image_url', '', 'URL Gambar QRIS (opsional, kosong = QR digambar lokal)'),
   ('site_footer', '© 2026 ANDRI STORE • Hak Cipta Dilindungi', 'Footer')
@@ -656,3 +659,45 @@ insert into public.services (category, code, name, note, brand, type, needs_zone
   ('pascabayar','PDAM','PDAM Kota Surabaya','Cek tagihan via nomor pelanggan','PDAM','postpaid',false,2500,2500,2500,0,0,'available',4),
   ('pascabayar','TELKOM','Telkom Speedy / Indihome','Cek tagihan via nomor telepon','Telkom','postpaid',false,2500,2500,2500,0,0,'available',5)
 on conflict (code) do nothing;
+
+-- ============================================================
+-- 6. RPC CALLBACK PROVIDER (service-role only)
+-- Set status transaksi + REFUND otomatis saat gagal — dipanggil /api/callback
+-- ============================================================
+create or replace function public.callback_set_trx_status(p_trxid text, p_status text, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_trx public.transactions%rowtype;
+  v_claims text;
+begin
+  v_claims := coalesce(current_setting('request.jwt.claims', true), '{}');
+  if (v_claims::json->>'role') <> 'service_role' then
+    raise exception 'Hanya service role yang boleh memanggil fungsi ini';
+  end if;
+  if p_status not in ('waiting','processing','success','error','partial') then
+    raise exception 'Status tidak valid';
+  end if;
+
+  select * into v_trx from public.transactions where trxid = p_trxid for update;
+  if not found then raise exception 'Transaksi tidak ditemukan'; end if;
+  if v_trx.status = p_status then return; end if;  -- idempotent
+
+  -- Refund saat gagal; tarik kembali bila dari error -> sukses
+  if p_status = 'error' and v_trx.status <> 'error' then
+    perform public._apply_balance(v_trx.user_id, v_trx.price, 'Refund otomatis — transaksi gagal ' || v_trx.service_name, p_trxid);
+  elsif v_trx.status = 'error' and p_status in ('success','processing','partial') then
+    perform public._apply_balance(v_trx.user_id, -v_trx.price, 'Pembelian ' || v_trx.service_name, p_trxid);
+  end if;
+
+  update public.transactions
+    set status = p_status, note = coalesce(nullif(p_note,''), v_trx.note), updated_at = now()
+    where trxid = p_trxid;
+  insert into public.notifications (user_id, icon, title, body)
+    values (v_trx.user_id,
+      case when p_status = 'success' then 'check' when p_status = 'error' then 'x-circle' else 'package' end,
+      'Update transaksi ' || p_trxid, v_trx.service_name || ' → ' || p_status);
+end;
+$$;
+
+revoke execute on function public.callback_set_trx_status(text,text,text) from public, anon, authenticated;
+grant execute on function public.callback_set_trx_status(text,text,text) to service_role;
