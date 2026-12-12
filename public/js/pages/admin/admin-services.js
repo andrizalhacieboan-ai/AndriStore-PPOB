@@ -1,5 +1,5 @@
 // ============================================================
-// ADMIN: Layanan — CRUD katalog produk & harga per level
+// ADMIN: Layanan — katalog otomatis dari provider (sinkron) + CRUD manual
 // ============================================================
 import { esc, icon, availPill } from '../../utils.js';
 import { sb, q } from '../../supabase-client.js';
@@ -11,6 +11,12 @@ const TYPES = ['phone', 'phone_intl', 'pln', 'game', 'joki', 'smm', 'voucher', '
 export async function render() {
   const rows = await q(sb().from('services').select('*').order('category').order('sort_order'));
   return '<h2 style="margin:8px 0 12px">' + icon('package', 'i18') + ' Kelola Layanan (' + rows.length + ')</h2>' +
+    '<div class="card card-pad" style="margin-bottom:14px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">' +
+      '<div style="flex:1;min-width:220px"><strong style="display:block">' + icon('zap', 'i16') + ' Katalog Otomatis dari VIP Reseller</strong>' +
+      '<div class="tiny muted" style="margin-top:4px">Tekan <b>Tes Koneksi</b> untuk memastikan API ID &amp; API Key valid (tampilkan saldo provider), lalu <b>Sinkron dari Provider</b> untuk menarik seluruh daftar layanan &amp; harga modal — katalog manual saat ini akan diganti.</div></div>' +
+      '<div class="actions"><button class="mini-btn" data-action="adm-prov-test">' + icon('plug-zap', 'i12') + ' Tes Koneksi</button>' +
+      '<button class="mini-btn" data-action="adm-prov-sync" style="color:var(--bg-canvas);background:var(--text-primary)">' + icon('refresh-cw', 'i12') + ' Sinkron dari Provider</button></div>' +
+    '</div></div>' +
     '<div class="card card-pad" style="margin-bottom:14px"><strong style="display:block;margin-bottom:10px">' + icon('plus', 'i16') + ' Tambah Layanan Baru</strong>' +
     '<form data-form="adm-service-add"><div class="field-row">' +
       '<div class="field" style="margin:0"><label class="label">Kategori</label><select class="input" name="cat">' + CATS.map((c) => '<option>' + c + '</option>').join('') + '</select></div>' +
