@@ -64,23 +64,21 @@ export default function handler(req: { method?: string; headers: Record<string, 
     for (const item of items) {
       const status = mapStatus(item.status);
       if (!item.trxid || !status) continue;
-      const { data: current } = await db.from('transactions').select('status, user_id, service_name, price').eq('trxid', item.trxid).limit(1);
+      const { data: current } = await db.from('transactions').select('status, user_id, service_name, price, note').eq('trxid', item.trxid).limit(1);
       if (!current?.length || current[0].status === status) continue;
 
-      const { error } = await db.from('transactions').update({
-        status,
-        note: item.note || (status === 'success' ? 'Sukses via callback provider' : current[0].status),
-        updated_at: new Date().toISOString(),
-      }).eq('trxid', item.trxid);
-      if (!error) {
-        updated++;
-        await db.from('notifications').insert({
-          user_id: current[0].user_id,
-          icon: status === 'success' ? 'check' : status === 'error' ? 'x-circle' : 'package',
-          title: 'Update transaksi ' + item.trxid,
-          body: (item.service || current[0].service_name) + ' → ' + status,
-        });
+      // RPC security-definer: set status + REFUND otomatis saat gagal (+ jurnal mutasi & notifikasi)
+      const { error: rpcErr } = await db.rpc('callback_set_trx_status', { p_trxid: item.trxid, p_status: status, p_note: item.note || '' });
+      if (rpcErr) {
+        // Fallback bila fungsi belum ada (schema lama): update langsung tanpa refund
+        await db.from('transactions').update({
+          status,
+          note: item.note || (status === 'success' ? 'Sukses via callback provider' : current[0].note),
+          updated_at: new Date().toISOString(),
+        }).eq('trxid', item.trxid);
+        console.error('callback_set_trx_status gagal, fallback langsung:', rpcErr.message);
       }
+      updated++;
     }
     return json(res, 200, { result: true, message: `Callback processed (${updated} updated)` });
   });
